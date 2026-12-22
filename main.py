@@ -1,29 +1,38 @@
-"""Sandbox entrypoint for predicted-crypto-race-01 (program/v1, Python 3.13, stdlib only).
+"""Grading-sandbox entrypoint for Steady Harbor Crypto (predicted-crypto-race-01, Python 3.13).
 
-Copies PREDICTED.json from the repository root (/bot) to /output/PREDICTED.json.
-Live trading runs on your own infrastructure using starter/python/main.py or starter/node/bot.mjs;
-this sandbox runs with no network and env_secrets: false.
+The sandbox runs offline with no secrets, so this program does one thing: it checks that PREDICTED.json
+(the bind-by-receipt file at the repository root) is well-formed and hands a copy to /output. The live
+trading happens on the entrant's machine through bot/steady_harbor.py.
 """
 
 from __future__ import annotations
 
+import json
 import os
-from pathlib import Path
-import shutil
 import sys
+from pathlib import Path
+
+REQUIRED = ("handle", "order", "receipt")
 
 
 def main() -> int:
-    bot_dir = Path(os.environ.get("MAKEFUN_BOT_DIR", "/bot"))
-    output_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
-    output_dir.mkdir(parents=True, exist_ok=True)
-    src = bot_dir / "PREDICTED.json"
-    dst = output_dir / "PREDICTED.json"
+    repo = Path(os.environ.get("MAKEFUN_BOT_DIR", "/bot"))
+    out_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
+    src = repo / "PREDICTED.json"
     try:
-        shutil.copyfile(src, dst)
-    except OSError as exc:
-        print(f"PREDICTED.json could not be copied from {bot_dir}: {exc}", file=sys.stderr)
+        raw = src.read_bytes()
+        doc = json.loads(raw)
+    except (OSError, ValueError) as exc:
+        print(f"cannot read {src}: {exc}", file=sys.stderr)
         return 1
+    missing = [k for k in REQUIRED if k not in doc]
+    if missing:
+        print(f"PREDICTED.json lacks {', '.join(missing)}", file=sys.stderr)
+        return 1
+    out_dir.mkdir(parents=True, exist_ok=True)
+    # copy the exact bytes: the receipt's body hash is checked against the order as committed
+    (out_dir / "PREDICTED.json").write_bytes(raw)
+    print(f"PREDICTED.json for @{doc['handle']} copied to {out_dir}")
     return 0
 
 

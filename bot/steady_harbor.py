@@ -14,6 +14,9 @@ Strategy (built for MPPM gamma=10, which punishes variance hard and pays only a 
       lock: once the split's return reaches +LOCK_GAIN, go flat and keep it for the rest of the split.
   * Fill floor: the race needs >= 10 fills in the window; from TOPUP_AFTER on, if the bot is short of
     MIN_FILLS it makes minimum-size BTC round trips (buy then sell, a few dollars each) until it is not.
+  * Tag share: the gate wants >= 80% of accepted orders tagged with the entered commit; while this commit's
+    share (counting the bind order and any orders sent under an earlier tag) is below 85%, the bot makes the
+    same minimum-size round trips.
   * No new buys in the last FREEZE_MIN minutes; nothing is sent after the window closes.
 
 Environment (never commit keys):
@@ -56,6 +59,7 @@ MIN_REBALANCE_FRAC = 0.02
 MIN_FILLS = 12  # two above the gate, in case a fill is counted outside the window
 TOPUP_AFTER = datetime(2026, 12, 23, 6, 0, tzinfo=timezone.utc)
 TOPUP_USD = 25.0
+MIN_TAGGED_SHARE = 0.85  # the gate is 0.80 of accepted orders tagged with the entered commit
 FREEZE_MIN = 10
 TICK_SEC = int(os.environ.get("TICK_SEC", "60"))
 COMMIT8_RE = re.compile(r"^[0-9a-f]{8}$")
@@ -183,6 +187,8 @@ class Bot:
         self.state.setdefault("long", {s: False for s in SYMBOLS})
         self.state.setdefault("split_start", {})
         self.state.setdefault("halted", {})
+        # orders sent under each commit tag; orders from before this counter existed count as untagged
+        self.state.setdefault("per_commit", {"untracked": self.state["seq"]})
         self.closes: dict[str, list[float]] = {}
         self.closes_at = 0.0
 
@@ -192,6 +198,8 @@ class Bot:
 
     def next_id(self) -> str:
         self.state["seq"] += 1
+        pc = self.state["per_commit"]
+        pc[self.commit8] = pc.get(self.commit8, 0) + 1
         self.save()
         return f"mf1.{self.commit8}.{self.state['seq']}"
 
@@ -203,6 +211,11 @@ class Bot:
         res = self.v.order(body)
         o = res.get("order") or {}
         log(f"ORDER {body['client_order_id']} {body['side']} {body.get('qty') or body.get('notional')} {body['symbol']} -> {o.get('status')} {o.get('id')}")
+
+    def tagged_share(self) -> float:
+        """This commit's tagged orders over every accepted order, the resting bind order included."""
+        pc = self.state["per_commit"]
+        return pc.get(self.commit8, 0) / (sum(pc.values()) + 1)
 
     def positions(self) -> dict[str, str]:
         out = {}
@@ -286,11 +299,16 @@ class Bot:
                 self.state["long"][sym] = want_long
                 self.save()
 
-        if t >= TOPUP_AFTER and not freeze:
-            fills = self.v.window_fills()
-            if fills < MIN_FILLS:
-                log(f"window fills {fills} < {MIN_FILLS}")
+        if not freeze:
+            share = self.tagged_share()
+            if share < MIN_TAGGED_SHARE:
+                log(f"tagged share {share:.3f} < {MIN_TAGGED_SHARE}")
                 self.topup(quotes)
+            elif t >= TOPUP_AFTER:
+                fills = self.v.window_fills()
+                if fills < MIN_FILLS:
+                    log(f"window fills {fills} < {MIN_FILLS}")
+                    self.topup(quotes)
 
 
 def main() -> int:

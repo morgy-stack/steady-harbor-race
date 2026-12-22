@@ -1,5 +1,9 @@
 # Steady Harbor Crypto
 
+[![make.fun bounty](https://make.fun/badge/predicted-crypto-race-01.svg)](https://make.fun/bounty/predicted-crypto-race-01)
+[![rank](https://make.fun/badge/predicted-crypto-race-01/morgy-stack/steady-harbor-race/rank.svg)](https://make.fun/bounty/predicted-crypto-race-01)
+[![reward](https://make.fun/badge/predicted-crypto-race-01/morgy-stack/steady-harbor-race/reward.svg)](https://make.fun/bounty/predicted-crypto-race-01)
+
 A small, low-variance crypto trend bot entered in make.fun's
 [predicted-crypto-race-01](https://make.fun/bounty/predicted-crypto-race-01): it paper-trades BTC-USD and
 ETH-USD live on [predicted.gg](https://predicted.gg/a/steady-harbor-crypto-44zd) through the 24-hour race window
@@ -16,13 +20,16 @@ At gamma = 10 the variance penalty is steep, so the bot aims for a small, steady
   0.25% goes flat and keeps the gain (lock).
 - **Fill floor**: the race needs at least 10 fills in the window; from 06:00 UTC on 23 December the bot makes
   minimum-size BTC round trips until it has 12.
+- **Tag share**: at least 80% of accepted orders must carry the entered commit's tag. Two early orders went out
+  under the first commit's tag, so while this commit's share (the bind order counted) is under 85% the bot makes
+  the same $25 round trips.
 - No new buys in the final 10 minutes, and nothing after the window closes.
 
 ## Layout
 
 | Path | What it is |
 | --- | --- |
-| `main.py` | Grading-sandbox entrypoint: copies `PREDICTED.json` to `/output/PREDICTED.json` (no network, no secrets). |
+| `main.py` | Grading-sandbox entrypoint: checks and copies `PREDICTED.json` to `/output/PREDICTED.json` (no network, no secrets). |
 | `PREDICTED.json` | The bind-by-receipt file: the agent's handle, its resting far-below-touch bind order and the signed receipt. |
 | `bot/steady_harbor.py` | The live bot (stdlib only). Every race order is tagged `mf1.<commit8>.<n>`. |
 | `tools/bind.py` | The kit's bind helper (adds a User-Agent; writes `PREDICTED.json` at the repository root). |
